@@ -34,7 +34,7 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;padding:12px;bo
 <button id="run">▶ شغّل</button>
 <h2>النتيجة:</h2>
 <div id="out"></div>
-<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #</p>
+<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة، والسطور بعدها، و<b>والا</b> للسطور البديلة. مثل: لو س أكبر من ٥</p>
 </main>
 <script>
 "use strict";
@@ -48,26 +48,34 @@ function toArabicNum(n){
   return s.replace(/[0-9]/g,function(d){return AR_DIGITS[+d];}).replace(".","٫").replace("-","-");
 }
 function LErr(msg){this.msg=msg;}
+function lineErr(msg,line){var e=new LErr(msg);e.line=line;return e;}
 function tokenize(line){
   var t=[],i=0;
   while(i<line.length){
     var c=line[i];
     if(/\s/.test(c)||c==="\u200f"||c==="\u200e"){i++;continue;}
+    if(c==='"'||c==="«"){
+      var q=(c==='"'?'"':"»"),s="";i++;
+      while(i<line.length&&line[i]!==q){s+=line[i];i++;}
+      if(i>=line.length)throw new LErr("نسيت إغلاق علامة التنصيص "+q);
+      i++;
+      t.push({k:"str",v:s});continue;
+    }
     if(isDigit(c)){
-      var s="";
-      while(i<line.length&&(isDigit(line[i])||line[i]==="."||line[i]==="٫")){s+=line[i]==="٫"?".":normDigit(line[i]);i++;}
-      if(!/^[0-9]+(\.[0-9]+)?$/.test(s))throw new LErr("الرقم «"+s+"» مكتوب غلط. اكتب رقماً مثل ٣ أو ٢٫٥");
-      t.push({k:"num",v:parseFloat(s)});continue;
+      var s2="";
+      while(i<line.length&&(isDigit(line[i])||line[i]==="."||line[i]==="٫")){s2+=line[i]==="٫"?".":normDigit(line[i]);i++;}
+      if(!/^[0-9]+(\.[0-9]+)?$/.test(s2))throw new LErr("الرقم «"+s2+"» مكتوب غلط. اكتب رقماً مثل ٣ أو ٢٫٥");
+      t.push({k:"num",v:parseFloat(s2)});continue;
     }
     if(isLetter(c)){
       var w="";
       while(i<line.length&&(isLetter(line[i])||isDigit(line[i]))){w+=line[i];i++;}
       t.push({k:"word",v:w});continue;
     }
-    if("+-*/()=".indexOf(c)>=0){t.push({k:"op",v:c});i++;continue;}
+    if("+-*/()=<>".indexOf(c)>=0){t.push({k:"op",v:c});i++;continue;}
     if(c==="×"){t.push({k:"op",v:"*"});i++;continue;}
     if(c==="÷"){t.push({k:"op",v:"/"});i++;continue;}
-    throw new LErr("لا أعرف الرمز «"+c+"». استخدم الأرقام و + - * / والأقواس فقط");
+    throw new LErr("لا أعرف الرمز «"+c+"». استخدم الأرقام و + - * / والأقواس و < > فقط");
   }
   return t;
 }
@@ -97,6 +105,7 @@ Parser.prototype.atom=function(){
   var k=this.next();
   if(!k)throw new LErr("السطر ناقص: توقعت رقماً أو اسماً في النهاية");
   if(k.k==="num")return k.v;
+  if(k.k==="str")throw new LErr("النص «"+k.v+"» لا يدخل في الحساب. اكتبه في سطر اطبع وحده");
   if(k.k==="word"){
     if(!Object.prototype.hasOwnProperty.call(this.vars,k.v))throw new LErr("الاسم «"+k.v+"» غير معروف. اكتب أولاً: اجعل "+k.v+" = ٥");
     return this.vars[k.v];
@@ -109,21 +118,73 @@ Parser.prototype.atom=function(){
   if(k.v===")")throw new LErr("قوس إغلاق ) زائد بدون قوس فتح");
   throw new LErr("لم أفهم الرمز «"+k.v+"» هنا. توقعت رقماً أو اسماً");
 };
-function runLine(line,vars,out){
-  var tk=tokenize(line);
-  if(!tk.length)return;
-  var first=tk[0];
-  var p=new Parser(tk,vars),v;
+var RESERVED=["اطبع","اجعل","لو","والا","أكبر","اكبر","أصغر","اصغر","من","يساوي","تساوي"];
+function isReserved(w){return RESERVED.indexOf(w)>=0;}
+function hasVar(vars,w){return Object.prototype.hasOwnProperty.call(vars,w);}
+function evalTokens(tks,vars){
+  var p=new Parser(tks,vars),v=p.expr();
+  if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» في الشرط. تأكد من وجود رمز بين القيمتين");
+  return v;
+}
+// شرط: <تعبير> <علامة مقارنة> <تعبير>
+function evalCond(tk,vars){
+  var depth=0,idx=-1,op=null,skip=1,i,x;
+  for(i=1;i<tk.length;i++){
+    x=tk[i];
+    if(x.k==="op"&&x.v==="(")depth++;
+    if(x.k==="op"&&x.v===")")depth--;
+    if(depth!==0)continue;
+    if(x.k==="op"&&(x.v===">"||x.v==="<")){
+      if(tk[i+1]&&tk[i+1].k==="op"&&tk[i+1].v==="="){op=x.v+"=";skip=2;}else{op=x.v;skip=1;}
+      idx=i;break;
+    }
+    if(x.k==="op"&&x.v==="="){
+      skip=(tk[i+1]&&tk[i+1].k==="op"&&tk[i+1].v==="=")?2:1;
+      op="==";idx=i;break;
+    }
+    if(x.k==="word"&&(x.v==="أكبر"||x.v==="اكبر")){
+      if(!(tk[i+1]&&tk[i+1].k==="word"&&tk[i+1].v==="من"))throw new LErr("بعد «أكبر» اكتب «من»، مثل: لو س أكبر من ٥");
+      op=">";skip=2;idx=i;break;
+    }
+    if(x.k==="word"&&(x.v==="أصغر"||x.v==="اصغر")){
+      if(!(tk[i+1]&&tk[i+1].k==="word"&&tk[i+1].v==="من"))throw new LErr("بعد «أصغر» اكتب «من»، مثل: لو س أصغر من ٥");
+      op="<";skip=2;idx=i;break;
+    }
+    if(x.k==="word"&&(x.v==="يساوي"||x.v==="تساوي")){op="==";skip=1;idx=i;break;}
+  }
+  if(idx<0)throw new LErr("بعد «لو» اكتب مقارنة بين قيمتين، مثل: لو س > ٥ أو لو س أكبر من ٥");
+  var L=tk.slice(1,idx),R=tk.slice(idx+skip);
+  if(!L.length)throw new LErr("الشرط ناقص: اكتب القيمة الأولى قبل علامة المقارنة، مثل: لو س > ٥");
+  if(!R.length)throw new LErr("الشرط ناقص: اكتب القيمة الثانية بعد علامة المقارنة، مثل: لو س > ٥");
+  var a=evalTokens(L,vars),b=evalTokens(R,vars);
+  if(op===">")return a>b;
+  if(op==="<")return a<b;
+  if(op===">=")return a>=b;
+  if(op==="<=")return a<=b;
+  return a===b;
+}
+function runTokens(tk,vars,out){
+  var first=tk[0],v;
+  var p=new Parser(tk,vars);
   if(first.k==="word"&&first.v==="اطبع"){
-    p.p=1;
     if(tk.length===1)throw new LErr("بعد «اطبع» اكتب ما تريد عرضه، مثل: اطبع ٢ + ٣");
+    // نص: كلمات عادية أو بين علامتي تنصيص، تُطبع كما هي
+    var words=true,parts=[];
+    for(var q=1;q<tk.length;q++){
+      var x=tk[q];
+      if(x.k==="str"){parts.push(x.v);continue;}
+      if(x.k==="word"&&!hasVar(vars,x.v)){parts.push(x.v);continue;}
+      words=false;break;
+    }
+    if(words&&parts.length){out.push({t:parts.join(" ")});return;}
+    p.p=1;
     v=p.expr();
     if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» بعد نهاية العملية. تأكد من وجود رمز + أو - أو * أو / بين الأرقام");
     out.push({t:toArabicNum(v)});
   }else if(first.k==="word"&&first.v==="اجعل"){
     var nm=tk[1];
     if(!nm||nm.k!=="word")throw new LErr("بعد «اجعل» اكتب اسماً، مثل: اجعل س = ٥");
-    if(nm.v==="اطبع"||nm.v==="اجعل")throw new LErr("«"+nm.v+"» كلمة محجوزة، اختر اسماً آخر");
+    if(isReserved(nm.v))throw new LErr("«"+nm.v+"» كلمة محجوزة، اختر اسماً آخر");
     if(!tk[2]||tk[2].v!=="=")throw new LErr("نسيت علامة = بعد الاسم «"+nm.v+"». مثال: اجعل "+nm.v+" = ٥");
     p.p=3;
     if(tk.length===3)throw new LErr("بعد = اكتب قيمة، مثل: اجعل "+nm.v+" = ٥");
@@ -131,18 +192,67 @@ function runLine(line,vars,out){
     if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» بعد نهاية العملية");
     vars[nm.v]=v;
   }else{
-    throw new LErr("السطر يجب أن يبدأ بـ «اطبع» أو «اجعل». وجدت: «"+first.v+"»");
+    throw new LErr("السطر يجب أن يبدأ بـ «اطبع» أو «اجعل» أو «لو». وجدت: «"+first.v+"»");
+  }
+}
+// ---- بناء البرنامج: كل «لو» تأخذ السطور التي بعدها، و«والا» تأخذ السطور التي بعدها ----
+function kw(tk){return tk[0]&&tk[0].k==="word"?tk[0].v:"";}
+function parseBody(lines,st,stop){
+  var body=[];
+  while(st.i<lines.length){
+    var raw=lines[st.i],lineNo=st.i;
+    if(/^\s*(#|\/\/)/.test(raw)||!raw.trim()){st.i++;continue;}
+    var tk;
+    try{tk=tokenize(raw);}catch(e){if(e instanceof LErr&&e.line===undefined)e.line=lineNo;throw e;}
+    if(!tk.length){st.i++;continue;}
+    var w=kw(tk);
+    if(stop&&stop.indexOf(w)>=0)return body;
+    if(w==="لو"){
+      st.i++;
+      var thenB=parseBody(lines,st,["والا"]);
+      var elseB=[];
+      if(st.i<lines.length){
+        var t2;
+        try{t2=tokenize(lines[st.i]);}catch(e2){if(e2 instanceof LErr&&e2.line===undefined)e2.line=st.i;throw e2;}
+        if(t2.length&&kw(t2)==="والا"){
+          if(t2.length>1)throw lineErr("بعد «والا» لا تكتب شيء، اكتب السطور في سطر جديد",st.i);
+          st.i++;
+          elseB=parseBody(lines,st,["والا"]);
+        }
+      }
+      body.push({t:"if",cond:tk,thenB:thenB,elseB:elseB,line:lineNo});
+      continue;
+    }
+    if(w==="والا")throw lineErr("«والا» لازم تيجي بعد «لو» وسطورها",lineNo);
+    body.push({t:"s",tk:tk,line:lineNo});
+    st.i++;
+  }
+  return body;
+}
+function execBody(body,vars,out){
+  for(var j=0;j<body.length;j++){
+    var s=body[j];
+    try{
+      if(s.t==="s")runTokens(s.tk,vars,out);
+      else{var ok=evalCond(s.cond,vars);execBody(ok?s.thenB:s.elseB,vars,out);}
+    }catch(e){
+      if(e instanceof LErr&&e.line===undefined)e.line=s.line;
+      throw e;
+    }
   }
 }
 function runProgram(src){
   var lines=src.split(/\r?\n/),vars={},out=[];
-  for(var i=0;i<lines.length;i++){
-    var l=lines[i];
-    if(/^\s*(#|\/\/)/.test(l))continue;
-    try{runLine(l,vars,out);}
-    catch(e){
-      if(e instanceof LErr){out.push({t:"⚠ في السطر "+toArabicNum(i+1)+": "+e.msg,err:true});break;}
-      out.push({t:"⚠ حدث خطأ غير متوقع",err:true});break;
+  var st={i:0},body;
+  try{
+    body=parseBody(lines,st,[]);
+    execBody(body,vars,out);
+  }catch(e){
+    if(e instanceof LErr){
+      var ln=(e.line===undefined?0:e.line)+1;
+      out.push({t:"⚠ في السطر "+toArabicNum(ln)+": "+e.msg,err:true});
+    }else{
+      out.push({t:"⚠ حدث خطأ غير متوقع",err:true});
     }
   }
   return out;
@@ -152,7 +262,8 @@ var EXAMPLES=[
  ["جمع بسيط","# اطبع ناتج جمع\nاطبع ٢ + ٣"],
  ["اسم وقيمة","اجعل س = ٥\nاطبع س * ٢"],
  ["أقواس","اطبع (٢ + ٣) * ٤\nاطبع ١٠ / ٤"],
- ["مساحة مستطيل","اجعل الطول = ٧\nاجعل العرض = ٣\nاطبع الطول * العرض"]
+ ["مساحة مستطيل","اجعل الطول = ٧\nاجعل العرض = ٣\nاطبع الطول * العرض"],
+ ["الشرط (لو)","اجعل س = ٧\nلو س > ٥\nاطبع كبير\nوالا\nاطبع صغير"]
 ];
 var codeEl=document.getElementById("code"),outEl=document.getElementById("out");
 function render(){
