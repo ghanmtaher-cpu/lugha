@@ -18,12 +18,15 @@ textarea{width:100%;min-height:150px;font:inherit;font-size:22px;padding:12px;bo
 #run{width:100%;margin-top:10px;font:inherit;font-size:24px;font-weight:bold;padding:14px;border:0;border-radius:14px;background:#1f7a4d;color:#fff}
 #out{min-height:90px;background:#102a1e;color:#d9ffe8;border-radius:12px;padding:12px;font-size:22px;white-space:pre-wrap;word-break:break-word}
 #out .err{color:#ffd0a8}
+#dl{width:100%;margin:0 0 6px;font:inherit;font-size:19px;font-weight:bold;padding:12px;border:2px solid #1f7a4d;border-radius:14px;background:#fff;color:#1f7a4d}
+#dlmsg{font-size:15px;color:#4a5d52;margin:0 0 6px}
 .hint{font-size:15px;color:#4a5d52;margin-top:12px}
 </style>
 </head>
 <body>
 <header><h1 id="name">لغتي</h1><p>تعلّم البرمجة بالعربي</p></header>
 <main>
+<div id="dlbox"><button id="dl" type="button">⬇ نزّل نسخة تعمل بدون نت</button><p id="dlmsg"></p></div>
 <h2>أمثلة، اضغط على واحد:</h2>
 <div class="ex" id="ex"></div>
 <h2>اكتب برنامجك:</h2>
@@ -165,6 +168,26 @@ EXAMPLES.forEach(function(e){
   b.onclick=function(){codeEl.value=e[1];render();};
   exEl.appendChild(b);
 });
+(function(){
+var box=document.getElementById("dlbox");
+if(location.protocol==="file:"){box.style.display="none";return;}
+var msg=document.getElementById("dlmsg");
+function save(txt){
+  var b=new Blob([txt],{type:"text/html;charset=utf-8"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(b);a.download="lughati.html";
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);
+  msg.textContent="تم التنزيل. افتح ملف lughati.html من مجلد التنزيلات.";
+}
+document.getElementById("dl").onclick=function(){
+  msg.textContent="";
+  var fallback=function(){save("<!DOCTYPE html>\n"+document.documentElement.outerHTML);};
+  try{
+    fetch(location.href.split("#")[0],{cache:"no-cache"}).then(function(r){if(!r.ok)throw 0;return r.text();}).then(save).catch(fallback);
+  }catch(e){fallback();}
+};
+})();
 render();
 </script>
 </body>
