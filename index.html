@@ -16,6 +16,12 @@ h2{font-size:18px;margin:14px 0 6px}
 .ex button{flex:1 1 40%;font:inherit;font-size:17px;padding:10px;border:2px solid #1f7a4d;background:#fff;color:#1f7a4d;border-radius:12px}
 textarea{width:100%;min-height:215px;font:inherit;font-size:22px;padding:12px;border:2px solid #9bb8a8;border-radius:12px;direction:rtl;resize:vertical;font-family:ui-monospace,"Noto Naskh Arabic",monospace}
 #run{width:100%;margin-top:10px;font:inherit;font-size:24px;font-weight:bold;padding:14px;border:0;border-radius:14px;background:#1f7a4d;color:#fff}
+#editor{position:relative}
+#hl{position:absolute;top:0;left:0;right:0;bottom:0;margin:0;padding:12px;border:2px solid transparent;border-radius:12px;background:#fff;font-family:ui-monospace,"Noto Naskh Arabic",monospace;font-size:22px;line-height:1.6;direction:rtl;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden;pointer-events:none;color:#1b2a22;user-select:none;-webkit-user-select:none;z-index:1}
+#code{position:relative;z-index:2}
+#editor.hl-on #code{background:transparent;color:transparent;caret-color:#1b2a22}
+#editor.hl-on #code::selection{background:rgba(31,122,77,.28)}
+.sym{unicode-bidi:isolate;direction:ltr}
 #out{min-height:90px;background:#102a1e;color:#d9ffe8;border-radius:12px;padding:12px;font-size:22px;white-space:pre-wrap;word-break:break-word}
 #out .err{color:#ffd0a8}
 #dl{width:100%;margin:0 0 6px;font:inherit;font-size:19px;font-weight:bold;padding:12px;border:2px solid #1f7a4d;border-radius:14px;background:#fff;color:#1f7a4d}
@@ -30,11 +36,11 @@ textarea{width:100%;min-height:215px;font:inherit;font-size:22px;padding:12px;bo
 <h2>أمثلة، اضغط على واحد:</h2>
 <div class="ex" id="ex"></div>
 <h2>اكتب برنامجك:</h2>
-<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off">اطبع ٢ + ٣</textarea>
+<div id="editor"><div id="hl" aria-hidden="true"></div><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off">اطبع ٢ + ٣</textarea></div>
 <button id="run">▶ شغّل</button>
 <h2>النتيجة:</h2>
 <div id="out"></div>
-<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (&gt;، &lt;، =)، والسطور بعدها، و<b>والا</b> للسطور البديلة.</p>
+<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا</b> للسطور البديلة.</p>
 </main>
 <script>
 "use strict";
@@ -266,17 +272,32 @@ var EXAMPLES=[
  ["الشرط (لو)","اجعل س = ٧\nلو س > ٥\nاطبع كبير\nوالا\nاطبع صغير"]
 ];
 var codeEl=document.getElementById("code"),outEl=document.getElementById("out");
+// ---- صندوق الكتابة: الرموز تظهر بشكلها الحقيقي (الطبقة الخلفية) ----
+var hlEl=document.getElementById("hl"),edEl=document.getElementById("editor");
+function escHtml(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function symHtml(s){
+  return s.split(/([<>])/).map(function(p){
+    return (p==="<"||p===">")?'<span class="sym">'+escHtml(p)+"</span>":escHtml(p);
+  }).join("");
+}
+function syncScroll(){hlEl.scrollTop=codeEl.scrollTop;hlEl.scrollLeft=codeEl.scrollLeft;}
+function paint(){hlEl.innerHTML=symHtml(codeEl.value)+"\n";syncScroll();}
+codeEl.addEventListener("input",paint);
+codeEl.addEventListener("scroll",syncScroll);
+window.addEventListener("resize",syncScroll);
+edEl.className="hl-on";
+paint();
 function render(){
-  outEl.textContent="";
+  outEl.innerHTML="";
   var r=runProgram(codeEl.value);
   if(!r.length){outEl.textContent="(لا توجد نتيجة بعد)";return;}
-  r.forEach(function(x){var d=document.createElement("div");d.textContent=x.t;if(x.err)d.className="err";outEl.appendChild(d);});
+  r.forEach(function(x){var d=document.createElement("div");d.innerHTML=symHtml(x.t);if(x.err)d.className="err";outEl.appendChild(d);});
 }
 document.getElementById("run").onclick=render;
 var exEl=document.getElementById("ex");
 EXAMPLES.forEach(function(e){
   var b=document.createElement("button");b.textContent=e[0];
-  b.onclick=function(){codeEl.value=e[1];render();};
+  b.onclick=function(){codeEl.value=e[1];paint();render();};
   exEl.appendChild(b);
 });
 (function(){
