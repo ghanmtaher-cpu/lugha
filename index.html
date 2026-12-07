@@ -40,7 +40,7 @@ textarea{width:100%;min-height:215px;font:inherit;font-size:22px;padding:12px;bo
 <button id="run">▶ شغّل</button>
 <h2>النتيجة:</h2>
 <div id="out"></div>
-<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا</b> للسطور البديلة.</p>
+<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم في اسم. الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا لو</b> لشرط آخر، و<b>والا</b> للسطور البديلة.</p>
 </main>
 <script>
 "use strict";
@@ -141,9 +141,7 @@ function evalCond(tk,vars){
     if(x.k==="op"&&x.v===")")depth--;
     if(depth!==0)continue;
     if(x.k==="op"&&(x.v===">"||x.v==="<")){
-      // قراءة عربية: الرمز > يعني أصغر من، والرمز < يعني أكبر من (الفتحة تواجه الأكبر)
-      var sym=(x.v===">")?"<":">";
-      if(tk[i+1]&&tk[i+1].k==="op"&&tk[i+1].v==="="){op=sym+"=";skip=2;}else{op=sym;skip=1;}
+      if(tk[i+1]&&tk[i+1].k==="op"&&tk[i+1].v==="="){op=x.v+"=";skip=2;}else{op=x.v;skip=1;}
       idx=i;break;
     }
     if(x.k==="op"&&x.v==="="){
@@ -205,6 +203,27 @@ function runTokens(tk,vars,out){
 }
 // ---- بناء البرنامج: كل «لو» تأخذ السطور التي بعدها، و«والا» تأخذ السطور التي بعدها ----
 function kw(tk){return tk[0]&&tk[0].k==="word"?tk[0].v:"";}
+// «لو» تأخذ السطور التي بعدها، و«والا لو» شرط آخر في نفس السطر، و«والا» السطور البديلة
+function parseIf(tk,lines,st,lineNo){
+  var thenB=parseBody(lines,st,["والا"]);
+  var elseB=[];
+  if(st.i<lines.length){
+    var t2;
+    try{t2=tokenize(lines[st.i]);}catch(e2){if(e2 instanceof LErr&&e2.line===undefined)e2.line=st.i;throw e2;}
+    if(t2.length&&kw(t2)==="والا"){
+      var elseLine=st.i;
+      st.i++;
+      if(t2.length===1){
+        elseB=parseBody(lines,st,["والا"]);
+      }else if(t2[1].k==="word"&&t2[1].v==="لو"){
+        elseB=[parseIf(t2.slice(1),lines,st,elseLine)];
+      }else{
+        throw lineErr("بعد «والا» اكتب «لو» وشرطاً في نفس السطر، أو اتركه وحده واكتب السطور في سطر جديد",elseLine);
+      }
+    }
+  }
+  return {t:"if",cond:tk,thenB:thenB,elseB:elseB,line:lineNo};
+}
 function parseBody(lines,st,stop){
   var body=[];
   while(st.i<lines.length){
@@ -217,18 +236,7 @@ function parseBody(lines,st,stop){
     if(stop&&stop.indexOf(w)>=0)return body;
     if(w==="لو"){
       st.i++;
-      var thenB=parseBody(lines,st,["والا"]);
-      var elseB=[];
-      if(st.i<lines.length){
-        var t2;
-        try{t2=tokenize(lines[st.i]);}catch(e2){if(e2 instanceof LErr&&e2.line===undefined)e2.line=st.i;throw e2;}
-        if(t2.length&&kw(t2)==="والا"){
-          if(t2.length>1)throw lineErr("بعد «والا» لا تكتب شيء، اكتب السطور في سطر جديد",st.i);
-          st.i++;
-          elseB=parseBody(lines,st,["والا"]);
-        }
-      }
-      body.push({t:"if",cond:tk,thenB:thenB,elseB:elseB,line:lineNo});
+      body.push(parseIf(tk,lines,st,lineNo));
       continue;
     }
     if(w==="والا")throw lineErr("«والا» لازم تيجي بعد «لو» وسطورها",lineNo);
@@ -271,7 +279,7 @@ var EXAMPLES=[
  ["اسم وقيمة","اجعل س = ٥\nاطبع س * ٢"],
  ["أقواس","اطبع (٢ + ٣) * ٤\nاطبع ١٠ / ٤"],
  ["مساحة مستطيل","اجعل الطول = ٧\nاجعل العرض = ٣\nاطبع الطول * العرض"],
- ["الشرط (لو)","اجعل س = ٣\nلو س > ٥\nاطبع صغير\nوالا\nاطبع كبير"]
+ ["الشرط (لو)","اجعل س = ٥\nلو س > ٥\nاطبع كبير\nوالا لو س = ٥\nاطبع يساوي\nوالا\nاطبع صغير"]
 ];
 var codeEl=document.getElementById("code"),outEl=document.getElementById("out");
 // ---- صندوق الكتابة: الرموز تظهر بشكلها الحقيقي (الطبقة الخلفية) ----
