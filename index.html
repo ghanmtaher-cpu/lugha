@@ -26,6 +26,8 @@ textarea{width:100%;min-height:280px;font:inherit;font-size:22px;padding:12px;bo
 #out .err{color:#ffd0a8}
 #dl{width:100%;margin:0 0 6px;font:inherit;font-size:19px;font-weight:bold;padding:12px;border:2px solid #1f7a4d;border-radius:14px;background:#fff;color:#1f7a4d}
 #dlmsg{font-size:15px;color:#4a5d52;margin:0 0 6px}
+.edtools{display:flex;gap:8px;margin:0 0 6px}
+.edtools button{flex:1;font:inherit;font-size:16px;padding:8px;border:2px solid #1b2a22;background:#eef4f0;color:#1b2a22;border-radius:10px}
 .hint{font-size:15px;color:#4a5d52;margin-top:12px}
 </style>
 </head>
@@ -36,11 +38,12 @@ textarea{width:100%;min-height:280px;font:inherit;font-size:22px;padding:12px;bo
 <h2>أمثلة، اضغط على واحد:</h2>
 <div class="ex" id="ex"></div>
 <h2>اكتب برنامجك:</h2>
+<div class="edtools"><button id="indent" type="button">⇥ مسافة</button><button id="dedent" type="button">⇤ شيل مسافة</button></div>
 <div id="editor"><div id="hl" aria-hidden="true"></div><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off">اطبع ٢ + ٣</textarea></div>
 <button id="run">▶ شغّل</button>
 <h2>النتيجة:</h2>
 <div id="out"></div>
-<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم أو نص في اسم (النص بين «» أو بدونهما). الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا لو</b> لشرط آخر، و<b>والا</b> للسطور البديلة. والمقارنة تطلع <b>صح</b> أو <b>خطأ</b> زي الأرقام: <b>اطبع ٥ <span class="sym">&gt;</span> ٣</b> يطلع صح، وتقدر تخزنها <b>اجعل ن = ٥ <span class="sym">&gt;</span> ٣</b>.<br>وللتكرار: <b>كرر ٣</b> ثم السطور ثم <b>انتهى</b>، لتتكرر ٣ مرات. و<b>طالما س <span class="sym">&lt;</span> ١٠</b> ثم السطور ثم <b>انتهى</b>، لتتكرر ما دام الشرط صح. وتقدر تحط حلقة جوه حلقة، وحلقة جوه شرط، و<b>انتهى</b> تقفل الأقرب ليها.</p>
+<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم أو نص في اسم (النص بين «» أو بدونهما). الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =) ثم <b>:</b> في آخر السطر، والسطور بعده <b>مزحزحة ٤ مسافات</b>، و<b>والا لو</b> لشرط آخر، و<b>والا</b> للسطور البديلة. والبلوك يخلص أول ما ترجع السطر لأول الشمال. والمقارنة تطلع <b>صح</b> أو <b>خطأ</b> زي الأرقام: <b>اطبع ٥ <span class="sym">&gt;</span> ٣</b> يطلع صح.<br>وللتكرار: <b>كرر ٣:</b> ثم السطور مزحزحة، أو <b>طالما س <span class="sym">&lt;</span> ١٠:</b> لتتكرر ما دام الشرط صح. وجوه البلوك ينفع بلوك تاني بزحزحة أعمق. وEnter بعد سطر فيه <b>:</b> بيزحزح لوحده، وزرار <b>⇥ مسافة</b> بيزوّد ٤ مسافات و<b>⇤ شيل مسافة</b> بيشيلهم.</p>
 </main>
 <script>
 "use strict";
@@ -78,7 +81,7 @@ function tokenize(line){
       while(i<line.length&&(isLetter(line[i])||isDigit(line[i]))){w+=line[i];i++;}
       t.push({k:"word",v:w});continue;
     }
-    if("+-*/()=<>".indexOf(c)>=0){t.push({k:"op",v:c});i++;continue;}
+    if("+-*/()=<>:".indexOf(c)>=0){t.push({k:"op",v:c});i++;continue;}
     if(c==="×"){t.push({k:"op",v:"*"});i++;continue;}
     if(c==="÷"){t.push({k:"op",v:"/"});i++;continue;}
     throw new LErr("لا أعرف الرمز «"+c+"». استخدم الأرقام و + - * / والأقواس و < > فقط");
@@ -127,7 +130,7 @@ Parser.prototype.atom=function(){
   if(k.v===")")throw new LErr("قوس إغلاق ) زائد بدون قوس فتح");
   throw new LErr("لم أفهم الرمز «"+k.v+"» هنا. توقعت رقماً أو اسماً");
 };
-var RESERVED=["اطبع","اجعل","لو","والا","كرر","طالما","انتهى","أكبر","اكبر","أصغر","اصغر","من","يساوي","تساوي","صح","خطأ"];
+var RESERVED=["اطبع","اجعل","لو","والا","كرر","طالما","أكبر","اكبر","أصغر","اصغر","من","يساوي","تساوي","صح","خطأ"];
 function isReserved(w){return RESERVED.indexOf(w)>=0;}
 function hasVar(vars,w){return Object.prototype.hasOwnProperty.call(vars,w);}
 function evalTokens(tks,vars){
@@ -291,41 +294,30 @@ function runTokens(tk,vars,out){
     throw new LErr("السطر يجب أن يبدأ بـ «اطبع» أو «اجعل» أو «لو» أو «كرر» أو «طالما». وجدت: «"+first.v+"»");
   }
 }
-// ---- بناء البرنامج: كل «لو» تأخذ السطور التي بعدها، و«والا» تأخذ السطور التي بعدها ----
+// ---- بناء البرنامج: بلوكات بالزحزحة زي بايثون (سطر ينتهي بـ : وجسمه مزحزح ٤ مسافات) ----
 function kw(tk){return tk[0]&&tk[0].k==="word"?tk[0].v:"";}
-// «لو» تأخذ السطور التي بعدها، و«والا لو» شرط آخر في نفس السطر، و«والا» السطور البديلة
-function parseIf(tk,lines,st,lineNo){
-  var thenB=parseBody(lines,st,["والا","انتهى"]);
-  var elseB=[],chained=false;
-  if(st.i<lines.length){
-    var t2;
-    try{t2=tokenize(lines[st.i]);}catch(e2){if(e2 instanceof LErr&&e2.line===undefined)e2.line=st.i;throw e2;}
-    if(t2.length&&kw(t2)==="والا"){
-      var elseLine=st.i;
-      st.i++;
-      if(t2.length===1){
-        elseB=parseBody(lines,st,["انتهى"]);
-      }else if(t2[1].k==="word"&&t2[1].v==="لو"){
-        elseB=[parseIf(t2.slice(1),lines,st,elseLine)];
-        chained=true;
-      }else{
-        throw lineErr("بعد «والا» اكتب «لو» وشرطاً في نفس السطر، أو اتركه وحده واكتب السطور في سطر جديد",elseLine);
-      }
-    }
+function indentOf(raw){
+  var m=raw.match(/^[ \t]*/)[0],n=0,i;
+  for(i=0;i<m.length;i++)n+=(m[i]==="\t"?4:1);
+  return n;
+}
+function isColon(tk){return tk.length>1&&tk[tk.length-1].k==="op"&&tk[tk.length-1].v===":";}
+function nextCodeLine(lines,st){
+  while(st.i<lines.length){
+    var raw=lines[st.i];
+    if(/^\s*(#|\/\/)/.test(raw)||!raw.trim()){st.i++;continue;}
+    var tk;
+    try{tk=tokenize(raw);}catch(e){if(e instanceof LErr&&e.line===undefined)e.line=st.i;throw e;}
+    if(!tk.length){st.i++;continue;}
+    return {i:st.i,ind:indentOf(raw),tk:tk,kw:kw(tk)};
   }
-  if(!chained&&st.i<lines.length&&lineKeyword(lines[st.i])==="انتهى")st.i++;
-  return {t:"if",cond:tk,thenB:thenB,elseB:elseB,line:lineNo};
+  return null;
 }
-// ---- الحلقات: كرر <عدد> ... انتهى ، طالما <شرط> ... انتهى ----
 var MAX_ITER=10000,MAX_TOTAL=100000;
-function lineKeyword(raw){
-  if(/^\s*(#|\/\/)/.test(raw)||!raw.trim())return "";
-  try{var t=tokenize(raw);return t.length?kw(t):"";}catch(e){return "";}
-}
-function loopMsg(){return "الحلقة لفت أكتر من "+toArabicNum(MAX_ITER)+" مرة — يمكن الشرط مايتغيرش. لو بتستخدم «طالما» لازم جواها سطر بيغيّر قيمة الشرط";}
+function loopMsg(){return "الحلقة لفت أكتر من "+toArabicNum(MAX_ITER)+" مرة، يمكن الشرط مايتغيرش. لو بتستخدم «طالما» لازم جواها سطر بيغيّر قيمة الشرط";}
 function evalLoopCount(tks,vars){
   var p=new Parser(tks,vars),v=p.compare();
-  if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» بعد عدد اللفات. اكتب عدداً واحداً، مثل: كرر ٣");
+  if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» بعد عدد اللفات. اكتب عدداً واحداً، مثل: كرر ٣:");
   if(typeof v==="boolean")throw new LErr("بعد «كرر» لازم عدد، مش "+(v?"صح":"خطأ"));
   if(typeof v==="string")throw new LErr("بعد «كرر» لازم عدد، مش نص «"+v+"»");
   if(v<0)throw new LErr("عدد اللفات ما ينفعش يكون سالباً");
@@ -333,45 +325,78 @@ function evalLoopCount(tks,vars){
   if(v>MAX_ITER)throw new LErr("عدد اللفات "+toArabicNum(v)+" أكبر من الحد المسموح ("+toArabicNum(MAX_ITER)+"). قلل العدد");
   return v;
 }
-function takeEnd(lines,st,what,lineNo){
-  if(st.i<lines.length&&lineKeyword(lines[st.i])==="انتهى"){st.i++;return;}
-  throw lineErr("الحلقة «"+what+"» مفتوحة ومحتاجة «انتهى» في آخرها",lineNo);
+// جسم البلوك: لازم يبدأ بسطر مزحزح أكتر من سطر البلوك
+function parseBlockBody(lines,st,ind,lineNo,what){
+  var nx=nextCodeLine(lines,st);
+  if(!nx)throw lineErr("بعد «"+what+"» لازم بلوك مزحزح جواه، ومفيش سطور بعده",lineNo);
+  if(nx.ind<=ind)throw lineErr("البلوك بتاع «"+what+"» فاضي: السطر اللي بعد النقطتين : لازم يكون مزحزح ٤ مسافات",nx.i);
+  st.i=nx.i;
+  return parseBlock(lines,st,nx.ind);
 }
-function parseRepeat(tk,lines,st,lineNo){
-  if(tk.length<2)throw lineErr("بعد «كرر» اكتب عدد اللفات، مثل: كرر ٣",lineNo);
-  var body=parseBody(lines,st,["انتهى"]);
-  takeEnd(lines,st,"كرر",lineNo);
-  return {t:"repeat",cnt:tk.slice(1),body:body,line:lineNo};
-}
-function parseWhile(tk,lines,st,lineNo){
-  if(tk.length<2)throw lineErr("بعد «طالما» اكتب شرطاً، مثل: طالما س < ١٠",lineNo);
-  var body=parseBody(lines,st,["انتهى"]);
-  takeEnd(lines,st,"طالما",lineNo);
-  return {t:"while",cond:tk,body:body,line:lineNo};
-}
-function parseBody(lines,st,stop){
+function parseBlock(lines,st,indent){
   var body=[];
-  while(st.i<lines.length){
-    var raw=lines[st.i],lineNo=st.i;
-    if(/^\s*(#|\/\/)/.test(raw)||!raw.trim()){st.i++;continue;}
-    var tk;
-    try{tk=tokenize(raw);}catch(e){if(e instanceof LErr&&e.line===undefined)e.line=lineNo;throw e;}
-    if(!tk.length){st.i++;continue;}
-    var w=kw(tk);
-    if(stop&&stop.indexOf(w)>=0)return body;
-    if(w==="لو"){
-      st.i++;
-      body.push(parseIf(tk,lines,st,lineNo));
-      continue;
+  while(true){
+    var nx=nextCodeLine(lines,st);
+    if(!nx)break;
+    if(nx.ind<indent)break;
+    if(nx.ind>indent){
+      if(!body.length&&indent===0)throw lineErr("السطر الأول لازم يبدأ من غير مسافات",nx.i);
+      throw lineErr("الزحزحة غلط في السطر ده: لازم يكون بنفس زحزحة السطور اللي فوقه في نفس البلوك",nx.i);
     }
-    if(w==="كرر"){st.i++;body.push(parseRepeat(tk,lines,st,lineNo));continue;}
-    if(w==="طالما"){st.i++;body.push(parseWhile(tk,lines,st,lineNo));continue;}
-    if(w==="انتهى")throw lineErr("«انتهى» زيادة: مفيش حلقة أو شرط مفتوح قبلها هنا",lineNo);
-    if(w==="والا")throw lineErr("«والا» لازم تيجي بعد «لو» وسطورها",lineNo);
-    body.push({t:"s",tk:tk,line:lineNo});
-    st.i++;
+    st.i=nx.i;
+    body.push(parseStatement(lines,st,indent));
   }
   return body;
+}
+function parseStatement(lines,st,ind){
+  var i=st.i,raw=lines[i],tk;
+  try{tk=tokenize(raw);}catch(e){if(e instanceof LErr&&e.line===undefined)e.line=i;throw e;}
+  var w=kw(tk),colon=isColon(tk);
+  if(w==="انتهى")throw lineErr("«انتهى» مش موجودة في اللغة. البلوك بيتقفل بالزحزحة: أول سطر يرجع لأول الشمال يبقى البلوك خلص",i);
+  if(w==="لو"){st.i=i+1;return parseIf(tk,lines,st,i,ind,colon);}
+  if(w==="كرر"||w==="طالما"){
+    if(!colon)throw lineErr("نسيت النقطتين : في آخر السطر. سطر «"+w+"» لازم ينتهي بـ : والسطور بعده مزحزحة",i);
+    var head=tk.slice(0,-1);
+    if(head.length<2)throw lineErr(w==="كرر"?"بعد «كرر» اكتب عدد اللفات، مثل: كرر ٣:":"بعد «طالما» اكتب شرطاً، مثل: طالما س < ١٠:",i);
+    st.i=i+1;
+    var body=parseBlockBody(lines,st,ind,i,w);
+    return w==="كرر"?{t:"repeat",cnt:head.slice(1),body:body,line:i}:{t:"while",cond:head,body:body,line:i};
+  }
+  if(w==="والا")throw lineErr("«والا» لازم تيجي بعد «لو» وسطورها",i);
+  if(colon)throw lineErr("النقطتين : بتتحط بس في آخر سطر بيفتح بلوك: «لو» أو «والا» أو «طالما» أو «كرر»",i);
+  st.i=i+1;
+  return {t:"s",tk:tk,line:i};
+}
+// الجسم القديم (لو من غير نقطتين): السطور اللي بعدها لحد «والا» أو آخر البرنامج
+function parseOldBody(lines,st){
+  var body=[];
+  while(true){
+    var nx=nextCodeLine(lines,st);
+    if(!nx)break;
+    if(nx.kw==="والا")break;
+    st.i=nx.i;
+    body.push(parseStatement(lines,st,nx.ind));
+  }
+  return body;
+}
+function parseIf(tk,lines,st,lineNo,ind,colon){
+  var cond=colon?tk.slice(0,-1):tk;
+  var thenB=colon?parseBlockBody(lines,st,ind,lineNo,"لو"):parseOldBody(lines,st);
+  var elseB=[];
+  var nx=nextCodeLine(lines,st);
+  if(nx&&nx.kw==="والا"&&(colon?nx.ind===ind:nx.ind<=ind)){
+    var t2=nx.tk,elseLine=nx.i,c2=isColon(t2);
+    st.i=elseLine+1;
+    if(t2.length===1||(t2.length===2&&c2)){
+      if(colon&&!c2)throw lineErr("نسيت النقطتين : بعد «والا»",elseLine);
+      elseB=c2?parseBlockBody(lines,st,ind,elseLine,"والا"):parseOldBody(lines,st);
+    }else if(t2[1].k==="word"&&t2[1].v==="لو"){
+      elseB=[parseIf(t2.slice(1),lines,st,elseLine,ind,c2)];
+    }else{
+      throw lineErr("بعد «والا» اكتب «لو» وشرطاً في نفس السطر، أو اتركه وحده",elseLine);
+    }
+  }
+  return {t:"if",cond:cond,thenB:thenB,elseB:elseB,line:lineNo};
 }
 function stepCount(state,s){
   state.n++;
@@ -407,7 +432,7 @@ function runProgram(src){
   var lines=src.split(/\r?\n/),vars={},out=[];
   var st={i:0},body,run={n:0};
   try{
-    body=parseBody(lines,st,[]);
+    body=parseBlock(lines,st,0);
     execBody(body,vars,out,run);
   }catch(e){
     if(e instanceof LErr){
@@ -426,10 +451,11 @@ var EXAMPLES=[
  ["اسم نصي","اجعل الاسم = أحمد\nاطبع الاسم"],
  ["أقواس","اطبع (٢ + ٣) * ٤\nاطبع ١٠ / ٤"],
  ["مساحة مستطيل","اجعل الطول = ٧\nاجعل العرض = ٣\nاطبع الطول * العرض"],
- ["الشرط (لو)","اجعل س = ٥\nلو س > ٥\nاطبع كبير\nوالا لو س = ٥\nاطبع يساوي\nوالا\nاطبع صغير"],
- ["صح وخطأ","اطبع ٥ > ٣\nاطبع ٥ < ٣\nاجعل ن = ٥ > ٣\nاطبع ن\nلو ن\nاطبع الرقم كبير\nوالا\nاطبع الرقم صغير"],
- ["كرر","كرر ٣\nاطبع سبحان الله\nانتهى"],
- ["طالما","اجعل س = ١\nطالما س <= ٥\nاطبع س\nاجعل س = س + ١\nانتهى"]
+ ["الشرط (لو)","اجعل س = ٥\nلو س > ٥:\n    اطبع كبير\nوالا لو س = ٥:\n    اطبع يساوي\nوالا:\n    اطبع صغير"],
+ ["صح وخطأ","اطبع ٥ > ٣\nاطبع ٥ < ٣\nاجعل ن = ٥ > ٣\nاطبع ن\nلو ن:\n    اطبع الرقم كبير\nوالا:\n    اطبع الرقم صغير"],
+ ["كرر","كرر ٣:\n    اطبع سبحان الله"],
+ ["طالما","اجعل س = ١\nطالما س <= ٥:\n    اطبع س\n    اجعل س = س + ١"],
+ ["حلقة متداخلة","اجعل س = ١\nكرر ٢:\n    كرر ٣:\n        اطبع س\n        اجعل س = س + ١\n    اطبع خلص الدور"]
 ];
 var codeEl=document.getElementById("code"),outEl=document.getElementById("out");
 // ---- صندوق الكتابة: الرموز تظهر بشكلها الحقيقي (الطبقة الخلفية) ----
@@ -447,6 +473,37 @@ codeEl.addEventListener("scroll",syncScroll);
 window.addEventListener("resize",syncScroll);
 edEl.className="hl-on";
 paint();
+// ---- مساعدات الزحزحة: Enter بعد «:» بيزحزح، وEnter على سطر فاضي بيرجّع لبره، وزرارين ----
+function sp(n){var s="",i;for(i=0;i<n;i++)s+=" ";return s;}
+function lineStartAt(v,pos){var i=v.lastIndexOf("\n",pos-1);return i<0?0:i+1;}
+function lineIndentAt(v,ls){var j=ls;while(v.charAt(j)===" ")j++;return j-ls;}
+function setCodeValue(v,selStart,selEnd){
+  codeEl.value=v;
+  var e=(selEnd===undefined?selStart:selEnd);
+  codeEl.setSelectionRange(selStart,e);
+  paint();
+}
+codeEl.addEventListener("keydown",function(ev){
+  if(!ev||ev.key!=="Enter"||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  var v=codeEl.value,a=codeEl.selectionStart,b=codeEl.selectionEnd;
+  if(a!==b)return;
+  var ls=lineStartAt(v,a),ind=lineIndentAt(v,ls),txt=v.slice(ls,a).trim(),ni;
+  if(!txt)ni=Math.max(0,ind-4);
+  else if(txt.charAt(txt.length-1)===":")ni=ind+4;
+  else ni=ind;
+  if(ev.preventDefault)ev.preventDefault();
+  var ins="\n"+sp(ni),np=a+ins.length;
+  setCodeValue(v.slice(0,a)+ins+v.slice(a),np);
+});
+function shiftIndent(d){
+  var v=codeEl.value,a=codeEl.selectionStart,ls=lineStartAt(v,a);
+  var le=v.indexOf("\n",ls);if(le<0)le=v.length;
+  var line=v.slice(ls,le),ind=lineIndentAt(v,ls),ni=Math.max(0,ind+d);
+  var nl=sp(ni)+line.slice(ind);
+  setCodeValue(v.slice(0,ls)+nl+v.slice(le),ls+nl.length);
+}
+document.getElementById("indent").onclick=function(){shiftIndent(4);};
+document.getElementById("dedent").onclick=function(){shiftIndent(-4);};
 function render(){
   outEl.innerHTML="";
   var r=runProgram(codeEl.value);
