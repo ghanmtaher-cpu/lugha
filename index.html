@@ -40,7 +40,7 @@ textarea{width:100%;min-height:280px;font:inherit;font-size:22px;padding:12px;bo
 <button id="run">▶ شغّل</button>
 <h2>النتيجة:</h2>
 <div id="out"></div>
-<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم أو نص في اسم (النص بين «» أو بدونهما). الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا لو</b> لشرط آخر، و<b>والا</b> للسطور البديلة. والمقارنة تطلع <b>صح</b> أو <b>خطأ</b> زي الأرقام: <b>اطبع ٥ <span class="sym">&gt;</span> ٣</b> يطلع صح، وتقدر تخزنها <b>اجعل ن = ٥ <span class="sym">&gt;</span> ٣</b>.</p>
+<p class="hint">الأوامر: <b>اطبع</b> لعرض نتيجة، و<b>اجعل</b> لتخزين رقم أو نص في اسم (النص بين «» أو بدونهما). الرموز: + - * / وأقواس. للتعليق ابدأ السطر بـ #<br>وللشرط: <b>لو</b> ثم المقارنة (<span class="sym">&gt;</span>، <span class="sym">&lt;</span>، =)، والسطور بعدها، و<b>والا لو</b> لشرط آخر، و<b>والا</b> للسطور البديلة. والمقارنة تطلع <b>صح</b> أو <b>خطأ</b> زي الأرقام: <b>اطبع ٥ <span class="sym">&gt;</span> ٣</b> يطلع صح، وتقدر تخزنها <b>اجعل ن = ٥ <span class="sym">&gt;</span> ٣</b>.<br>وللتكرار: <b>كرر ٣</b> ثم السطور ثم <b>انتهى</b>، لتتكرر ٣ مرات. و<b>طالما س <span class="sym">&lt;</span> ١٠</b> ثم السطور ثم <b>انتهى</b>، لتتكرر ما دام الشرط صح. وتقدر تحط حلقة جوه حلقة، وحلقة جوه شرط، و<b>انتهى</b> تقفل الأقرب ليها.</p>
 </main>
 <script>
 "use strict";
@@ -127,7 +127,7 @@ Parser.prototype.atom=function(){
   if(k.v===")")throw new LErr("قوس إغلاق ) زائد بدون قوس فتح");
   throw new LErr("لم أفهم الرمز «"+k.v+"» هنا. توقعت رقماً أو اسماً");
 };
-var RESERVED=["اطبع","اجعل","لو","والا","أكبر","اكبر","أصغر","اصغر","من","يساوي","تساوي","صح","خطأ"];
+var RESERVED=["اطبع","اجعل","لو","والا","كرر","طالما","انتهى","أكبر","اكبر","أصغر","اصغر","من","يساوي","تساوي","صح","خطأ"];
 function isReserved(w){return RESERVED.indexOf(w)>=0;}
 function hasVar(vars,w){return Object.prototype.hasOwnProperty.call(vars,w);}
 function evalTokens(tks,vars){
@@ -145,7 +145,8 @@ function evalSide(tks,vars){
   return evalTokens(tks,vars);
 }
 // شرط: <تعبير> <علامة مقارنة> <تعبير>
-function evalCond(tk,vars){
+function evalCond(tk,vars,kwName){
+  var nm=kwName||"لو";
   var depth=0,idx=-1,op=null,skip=1,i,x;
   for(i=1;i<tk.length;i++){
     x=tk[i];
@@ -177,7 +178,7 @@ function evalCond(tk,vars){
       if(only[0].v==="خطأ")return false;
       if(hasVar(vars,only[0].v)&&typeof vars[only[0].v]==="boolean")return vars[only[0].v];
     }
-    throw new LErr("بعد «لو» اكتب مقارنة بين قيمتين باستخدام علامة، مثل: لو س > ٥، أو قيمة صح/خطأ مثل: لو ن");
+    throw new LErr("بعد «"+nm+"» اكتب مقارنة بين قيمتين باستخدام علامة، مثل: "+nm+" س > ٥، أو قيمة صح/خطأ مثل: "+nm+" ن");
   }
   var L=tk.slice(1,idx),R=tk.slice(idx+skip);
   if(!L.length)throw new LErr("الشرط ناقص: اكتب القيمة الأولى قبل علامة المقارنة، مثل: لو س > ٥");
@@ -287,15 +288,15 @@ function runTokens(tk,vars,out){
       vars[nm.v]=v;
     }
   }else{
-    throw new LErr("السطر يجب أن يبدأ بـ «اطبع» أو «اجعل» أو «لو». وجدت: «"+first.v+"»");
+    throw new LErr("السطر يجب أن يبدأ بـ «اطبع» أو «اجعل» أو «لو» أو «كرر» أو «طالما». وجدت: «"+first.v+"»");
   }
 }
 // ---- بناء البرنامج: كل «لو» تأخذ السطور التي بعدها، و«والا» تأخذ السطور التي بعدها ----
 function kw(tk){return tk[0]&&tk[0].k==="word"?tk[0].v:"";}
 // «لو» تأخذ السطور التي بعدها، و«والا لو» شرط آخر في نفس السطر، و«والا» السطور البديلة
 function parseIf(tk,lines,st,lineNo){
-  var thenB=parseBody(lines,st,["والا"]);
-  var elseB=[];
+  var thenB=parseBody(lines,st,["والا","انتهى"]);
+  var elseB=[],chained=false;
   if(st.i<lines.length){
     var t2;
     try{t2=tokenize(lines[st.i]);}catch(e2){if(e2 instanceof LErr&&e2.line===undefined)e2.line=st.i;throw e2;}
@@ -303,15 +304,50 @@ function parseIf(tk,lines,st,lineNo){
       var elseLine=st.i;
       st.i++;
       if(t2.length===1){
-        elseB=parseBody(lines,st,["والا"]);
+        elseB=parseBody(lines,st,["انتهى"]);
       }else if(t2[1].k==="word"&&t2[1].v==="لو"){
         elseB=[parseIf(t2.slice(1),lines,st,elseLine)];
+        chained=true;
       }else{
         throw lineErr("بعد «والا» اكتب «لو» وشرطاً في نفس السطر، أو اتركه وحده واكتب السطور في سطر جديد",elseLine);
       }
     }
   }
+  if(!chained&&st.i<lines.length&&lineKeyword(lines[st.i])==="انتهى")st.i++;
   return {t:"if",cond:tk,thenB:thenB,elseB:elseB,line:lineNo};
+}
+// ---- الحلقات: كرر <عدد> ... انتهى ، طالما <شرط> ... انتهى ----
+var MAX_ITER=10000,MAX_TOTAL=100000;
+function lineKeyword(raw){
+  if(/^\s*(#|\/\/)/.test(raw)||!raw.trim())return "";
+  try{var t=tokenize(raw);return t.length?kw(t):"";}catch(e){return "";}
+}
+function loopMsg(){return "الحلقة لفت أكتر من "+toArabicNum(MAX_ITER)+" مرة — يمكن الشرط مايتغيرش. لو بتستخدم «طالما» لازم جواها سطر بيغيّر قيمة الشرط";}
+function evalLoopCount(tks,vars){
+  var p=new Parser(tks,vars),v=p.compare();
+  if(p.peek())throw new LErr("لم أفهم «"+p.peek().v+"» بعد عدد اللفات. اكتب عدداً واحداً، مثل: كرر ٣");
+  if(typeof v==="boolean")throw new LErr("بعد «كرر» لازم عدد، مش "+(v?"صح":"خطأ"));
+  if(typeof v==="string")throw new LErr("بعد «كرر» لازم عدد، مش نص «"+v+"»");
+  if(v<0)throw new LErr("عدد اللفات ما ينفعش يكون سالباً");
+  if(Math.floor(v)!==v)throw new LErr("عدد اللفات لازم يكون عدداً صحيحاً، زي ٣ مش ٢٫٥");
+  if(v>MAX_ITER)throw new LErr("عدد اللفات "+toArabicNum(v)+" أكبر من الحد المسموح ("+toArabicNum(MAX_ITER)+"). قلل العدد");
+  return v;
+}
+function takeEnd(lines,st,what,lineNo){
+  if(st.i<lines.length&&lineKeyword(lines[st.i])==="انتهى"){st.i++;return;}
+  throw lineErr("الحلقة «"+what+"» مفتوحة ومحتاجة «انتهى» في آخرها",lineNo);
+}
+function parseRepeat(tk,lines,st,lineNo){
+  if(tk.length<2)throw lineErr("بعد «كرر» اكتب عدد اللفات، مثل: كرر ٣",lineNo);
+  var body=parseBody(lines,st,["انتهى"]);
+  takeEnd(lines,st,"كرر",lineNo);
+  return {t:"repeat",cnt:tk.slice(1),body:body,line:lineNo};
+}
+function parseWhile(tk,lines,st,lineNo){
+  if(tk.length<2)throw lineErr("بعد «طالما» اكتب شرطاً، مثل: طالما س < ١٠",lineNo);
+  var body=parseBody(lines,st,["انتهى"]);
+  takeEnd(lines,st,"طالما",lineNo);
+  return {t:"while",cond:tk,body:body,line:lineNo};
 }
 function parseBody(lines,st,stop){
   var body=[];
@@ -328,18 +364,39 @@ function parseBody(lines,st,stop){
       body.push(parseIf(tk,lines,st,lineNo));
       continue;
     }
+    if(w==="كرر"){st.i++;body.push(parseRepeat(tk,lines,st,lineNo));continue;}
+    if(w==="طالما"){st.i++;body.push(parseWhile(tk,lines,st,lineNo));continue;}
+    if(w==="انتهى")throw lineErr("«انتهى» زيادة: مفيش حلقة أو شرط مفتوح قبلها هنا",lineNo);
     if(w==="والا")throw lineErr("«والا» لازم تيجي بعد «لو» وسطورها",lineNo);
     body.push({t:"s",tk:tk,line:lineNo});
     st.i++;
   }
   return body;
 }
-function execBody(body,vars,out){
+function stepCount(state,s){
+  state.n++;
+  if(state.n>MAX_TOTAL)throw new LErr("البرنامج لف أكتر من المسموح ("+toArabicNum(MAX_TOTAL)+" لفة في كل الحلقات). قلل اللفات");
+}
+function execBody(body,vars,out,state){
   for(var j=0;j<body.length;j++){
     var s=body[j];
     try{
       if(s.t==="s")runTokens(s.tk,vars,out);
-      else{var ok=evalCond(s.cond,vars);execBody(ok?s.thenB:s.elseB,vars,out);}
+      else if(s.t==="if"){
+        var ok=evalCond(s.cond,vars);
+        execBody(ok?s.thenB:s.elseB,vars,out,state);
+      }else if(s.t==="repeat"){
+        var n=evalLoopCount(s.cnt,vars),i;
+        for(i=0;i<n;i++){stepCount(state,s);execBody(s.body,vars,out,state);}
+      }else if(s.t==="while"){
+        var turns=0;
+        while(evalCond(s.cond,vars,"طالما")){
+          turns++;
+          if(turns>MAX_ITER)throw new LErr(loopMsg());
+          stepCount(state,s);
+          execBody(s.body,vars,out,state);
+        }
+      }
     }catch(e){
       if(e instanceof LErr&&e.line===undefined)e.line=s.line;
       throw e;
@@ -348,10 +405,10 @@ function execBody(body,vars,out){
 }
 function runProgram(src){
   var lines=src.split(/\r?\n/),vars={},out=[];
-  var st={i:0},body;
+  var st={i:0},body,run={n:0};
   try{
     body=parseBody(lines,st,[]);
-    execBody(body,vars,out);
+    execBody(body,vars,out,run);
   }catch(e){
     if(e instanceof LErr){
       var ln=(e.line===undefined?0:e.line)+1;
@@ -370,7 +427,9 @@ var EXAMPLES=[
  ["أقواس","اطبع (٢ + ٣) * ٤\nاطبع ١٠ / ٤"],
  ["مساحة مستطيل","اجعل الطول = ٧\nاجعل العرض = ٣\nاطبع الطول * العرض"],
  ["الشرط (لو)","اجعل س = ٥\nلو س > ٥\nاطبع كبير\nوالا لو س = ٥\nاطبع يساوي\nوالا\nاطبع صغير"],
- ["صح وخطأ","اطبع ٥ > ٣\nاطبع ٥ < ٣\nاجعل ن = ٥ > ٣\nاطبع ن\nلو ن\nاطبع الرقم كبير\nوالا\nاطبع الرقم صغير"]
+ ["صح وخطأ","اطبع ٥ > ٣\nاطبع ٥ < ٣\nاجعل ن = ٥ > ٣\nاطبع ن\nلو ن\nاطبع الرقم كبير\nوالا\nاطبع الرقم صغير"],
+ ["كرر","كرر ٣\nاطبع سبحان الله\nانتهى"],
+ ["طالما","اجعل س = ١\nطالما س <= ٥\nاطبع س\nاجعل س = س + ١\nانتهى"]
 ];
 var codeEl=document.getElementById("code"),outEl=document.getElementById("out");
 // ---- صندوق الكتابة: الرموز تظهر بشكلها الحقيقي (الطبقة الخلفية) ----
@@ -425,4 +484,5 @@ render();
 </script>
 </body>
 </html>
+
 
